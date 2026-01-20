@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aesthetic Focus Timer</title>
+    <style>
+        :root {
+            --bg-color: #fdf6f0;
+            --card-bg: #ffffff;
+            --text-color: #5a4a42;
+            --accent-color: #c19277;
+            --break-color: #92a68a;
+            --transition: all 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        body.dark-mode {
+            --bg-color: #1a1a1a;
+            --card-bg: #2d2d2d;
+            --text-color: #e0e0e0;
+            --accent-color: #b58d75;
+            --break-color: #7a8a71;
+        }
+
+        body {
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background-color: var(--bg-color);
+            /* Nur System-Schriftarten nutzen (DSGVO-konform, kein Google Fonts) */
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            color: var(--text-color);
+            transition: var(--transition);
+        }
+
+        .container {
+            text-align: center;
+            background: var(--card-bg);
+            padding: 3rem;
+            border-radius: 60px;
+            box-shadow: 0 25px 60px rgba(0,0,0,0.08);
+            width: 360px;
+            z-index: 10;
+        }
+
+        .top-nav { display: flex; justify-content: space-between; margin-bottom: 25px; }
+
+        .icon-btn {
+            background: none; border: none; cursor: pointer;
+            font-size: 1.3rem; color: var(--text-color); opacity: 0.5;
+        }
+
+        #phase-label {
+            font-weight: 300; letter-spacing: 6px; font-size: 0.9rem;
+            margin-bottom: 0.5rem; text-transform: uppercase; color: var(--accent-color);
+        }
+
+        #timer {
+            font-size: 6rem; font-weight: 200; margin-bottom: 1.5rem;
+            font-variant-numeric: tabular-nums; letter-spacing: -2px;
+        }
+
+        .controls { display: flex; gap: 15px; justify-content: center; margin-bottom: 20px; }
+
+        button.main-btn {
+            background: var(--accent-color); color: white; border: none;
+            padding: 14px 35px; border-radius: 25px; cursor: pointer;
+            font-size: 1rem; box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        }
+
+        .is-break button.main-btn { background: var(--break-color); }
+
+        #reset { background: transparent; color: var(--text-color); border: 2px solid var(--text-color); opacity: 0.4; }
+
+        /* Tier-Sammlung */
+        .collection-area { margin-top: 30px; text-align: center; max-width: 450px; }
+        #animal-display { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; font-size: 2.2rem; }
+
+        /* Rechtlicher Footer */
+        footer {
+            margin-top: 50px;
+            font-size: 0.7rem;
+            opacity: 0.4;
+            text-align: center;
+            line-height: 1.6;
+        }
+
+        footer a { color: var(--text-color); text-decoration: none; border-bottom: 1px solid transparent; }
+        footer a:hover { border-bottom: 1px solid var(--text-color); }
+
+        .legal-box {
+            display: none;
+            position: fixed;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            background: var(--card-bg);
+            padding: 2rem;
+            border-radius: 20px;
+            box-shadow: 0 0 100px rgba(0,0,0,0.5);
+            max-width: 80%;
+            max-height: 80%;
+            overflow-y: auto;
+            z-index: 100;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container" id="mainContainer">
+        <div class="top-nav">
+            <button class="icon-btn" id="themeToggle">🌓</button>
+            <button class="icon-btn" id="musicToggle">🎵</button>
+        </div>
+        <div id="phase-label">Fokus Zeit</div>
+        <div id="timer">25:00</div>
+        <div class="controls">
+            <button id="startPause" class="main-btn">Start</button>
+            <button id="reset" class="main-btn">Reset</button>
+        </div>
+        <audio id="bgMusic" loop src="music.mp3"></audio>
+    </div>
+
+    <div class="collection-area">
+        <div id="animal-display"></div>
+    </div>
+
+    <footer>
+        <p>© 2024 Aesthetic Timer | <a href="#" onclick="toggleLegal()">Impressum & Datenschutz</a></p>
+    </footer>
+
+    <div id="legalModal" class="legal-box">
+        <h3>Impressum</h3>
+        <p>[Jonas Kai Eisenhauer]<br>[Sellostr. 26]<br>[26441 Jever]</p>
+        <p>E-Mail: [jonas.eisenhauer99@gmail.com]</p>
+        
+        <hr>
+        
+        <h3>Datenschutz</h3>
+        <p>Diese Webseite ist rein statisch. Es werden keine personenbezogenen Daten an einen Server übertragen oder dort gespeichert.</p>
+        <p><strong>LocalStorage:</strong> Um Ihren Fortschritt (gesammelte Tiere) zu speichern, nutzt diese Seite den sogenannten "LocalStorage" Ihres Browsers. Diese Daten verbleiben ausschließlich auf Ihrem Gerät und werden nicht an Dritte weitergegeben.</p>
+        <p><strong>Externe Verbindungen:</strong> Es werden keine externen Schriften, Tracker oder Scripte geladen (DSGVO-konform).</p>
+        <button onclick="toggleLegal()" style="margin-top: 20px; cursor: pointer;">Schließen</button>
+    </div>
+
+    <script>
+        let workTime = 25 * 60;
+        let breakTime = 5 * 60;
+        let timeLeft = workTime;
+        let timerId = null;
+        let isRunning = false;
+        let isWorkPhase = true;
+
+        const animalsList = ['🦊', '🐨', '🐼', '🐧', '🐱', '🐰', '🦒', '🦦', '🦌', '🦥'];
+        const animalDisplay = document.getElementById('animal-display');
+        const timerDisplay = document.getElementById('timer');
+        const startPauseBtn = document.getElementById('startPause');
+
+        // Laden & Anzeigen
+        window.onload = () => {
+            const saved = JSON.parse(localStorage.getItem('myZoo')) || [];
+            saved.forEach(emoji => renderAnimal(emoji));
+            updateDisplay();
+        };
+
+        function updateDisplay() {
+            const mins = Math.floor(timeLeft / 60);
+            const secs = timeLeft % 60;
+            timerDisplay.textContent = `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+        }
+
+        function renderAnimal(emoji) {
+            const span = document.createElement('span');
+            span.textContent = emoji;
+            animalDisplay.appendChild(span);
+        }
+
+        function switchPhase() {
+            if (isWorkPhase) {
+                const randomEmoji = animalsList[Math.floor(Math.random() * animalsList.length)];
+                let saved = JSON.parse(localStorage.getItem('myZoo')) || [];
+                saved.push(randomEmoji);
+                localStorage.setItem('myZoo', JSON.stringify(saved));
+                renderAnimal(randomEmoji);
+                isWorkPhase = false;
+                timeLeft = breakTime;
+                document.getElementById('phase-label').textContent = "Pause";
+                document.body.classList.add('is-break');
+            } else {
+                isWorkPhase = true;
+                timeLeft = workTime;
+                document.getElementById('phase-label').textContent = "Fokus Zeit";
+                document.body.classList.remove('is-break');
+            }
+            updateDisplay();
+        }
+
+        startPauseBtn.addEventListener('click', () => {
+            if (isRunning) {
+                clearInterval(timerId);
+                startPauseBtn.textContent = 'Start';
+            } else {
+                startPauseBtn.textContent = 'Pause';
+                timerId = setInterval(() => {
+                    timeLeft--;
+                    if (timeLeft < 0) {
+                        clearInterval(timerId);
+                        isRunning = false;
+                        switchPhase();
+                        alert(isWorkPhase ? "Zeit zu arbeiten!" : "Zeit für ein Tier & Pause!");
+                    }
+                    updateDisplay();
+                }, 1000);
+            }
+            isRunning = !isRunning;
+        });
+
+        document.getElementById('reset').addEventListener('click', () => {
+            location.reload();
+        });
+
+        document.getElementById('themeToggle').addEventListener('click', () => {
+            document.body.classList.toggle('dark-mode');
+        });
+
+        const bgMusic = document.getElementById('bgMusic');
+        document.getElementById('musicToggle').addEventListener('click', () => {
+            if (bgMusic.paused) bgMusic.play(); else bgMusic.pause();
+        });
+
+        function toggleLegal() {
+            const modal = document.getElementById('legalModal');
+            modal.style.display = (modal.style.display === 'block') ? 'none' : 'block';
+        }
+    </script>
+</body>
+</html>
